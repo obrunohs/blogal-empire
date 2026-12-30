@@ -1,0 +1,1 @@
+{"name":"blogal-empire-api","version":"0.4.0","private":true,"scripts":{"start":"node server.cjs","test":"node test.cjs"},"engines":{"node":">=22"},"dependencies":{"firebase-admin":"^13.0.0"}}

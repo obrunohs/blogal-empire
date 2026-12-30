@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {fresh,execute,catalog,net}=require('./engine.cjs');
+let now=1700000000000,w=fresh(now),seq=0;
+const run=(uid,type,body={},time=now,id='command-'+(++seq))=>{let next=structuredClone(w),out=execute(next,uid,uid+'nick',{type,id,...body},time);w=next;return out};
+const affordable=Object.keys(catalog).filter(id=>catalog[id].price>0&&catalog[id].price<=100);
+assert(affordable.length>=2);
+const [a,b]=affordable;
+run('alice','join');run('bob','join');assert.equal(w.players.alice.cash,500);
+run('alice','buy',{country:a});run('bob','buy',{country:b});assert.equal(w.countries[a].owner,'alice');
+assert.throws(()=>run('bob','buy',{country:a}),/pertence/);
+assert.throws(()=>run('bob','shop',{country:a,shop:'troops',q:{soldiers:1,tanks:0,helicopters:0,planes:0,ships:0}}),/controla/);
+assert.throws(()=>run('alice','shop',{country:a,shop:'troops',q:{soldiers:-1,tanks:0,helicopters:0,planes:0,ships:0}}),/inválidas/);
+const before=w.players.alice.cash;now+=60000;run('alice','join');assert(Math.abs(w.players.alice.cash-(before+net(a,w.countries[a])))<1e-6);
+const q={soldiers:100,tanks:0,helicopters:0,planes:0,ships:0};const prev=w.countries[a].units.soldiers;run('alice','shop',{country:a,shop:'troops',q},now,'idem-123456');assert.equal(w.countries[a].units.soldiers,prev+100);assert(run('alice','shop',{country:a,shop:'troops',q},now,'idem-123456').duplicate);assert.equal(w.countries[a].units.soldiers,prev+100);
+// Peace escrow, refusal, acceptance, expiry and blocked attack. Fund only fixture, never via command.
+w.players.alice.cash=1000;const cash=w.players.alice.cash;
+run('alice','peace',{from:a,to:b});let offer=w.offers[0].id;assert.equal(w.players.alice.cash,cash-500);assert.throws(()=>run('alice','accept',{offer}),/indisponível/);run('bob','reject',{offer});assert.equal(w.players.alice.cash,cash);
+run('alice','peace',{from:a,to:b});offer=w.offers[0].id;let bc=w.players.bob.cash;run('bob','accept',{offer});assert.equal(w.players.bob.cash,bc+500);assert.throws(()=>run('alice','attack',{from:a,to:b,q,gen:0}),/bloqueado/);
+now+=31*15000;run('alice','join');assert.equal(Object.keys(w.pacts).length,0);
+let full={...w.countries[a].units};let result=run('alice','attack',{from:a,to:b,q:full,gen:0}).result.battle;assert(result.win);assert.equal(w.countries[b].owner,'alice');assert.equal(w.countries[a].units.soldiers,0);assert.equal(w.lastBattle.id,result.id);
+run('alice','transfer',{from:b,to:a,q:{soldiers:1,tanks:0,helicopters:0,planes:0,ships:0},gen:0});assert.equal(w.countries[a].units.soldiers,1);
+const target=Object.keys(catalog).filter(id=>catalog[id].price>10000&&w.countries[id].owner===null)[0];assert(target);result=run('alice','attack',{from:a,to:target,q:{soldiers:1,tanks:0,helicopters:0,planes:0,ships:0},gen:0}).result.battle;assert(!result.win&&!result.tie);assert(w.countries[a].saleUntil>0);w.players.bob.cash=1000;let old=w.players.bob.cash;run('bob','buy',{country:a});assert.equal(w.countries[a].owner,'bob');assert.equal(w.players.bob.cash,old-catalog[a].price*.5);
+assert.equal(w.countries[target].owner,null);
+console.log('PASS: join, purchase exclusivity, permissions, invalid quantities, offline income, duplicate action, escrow/reject/accept, peace protection, expiry, conquest, transfer, loss/discounted sale.');
